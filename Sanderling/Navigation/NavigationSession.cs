@@ -100,6 +100,7 @@ namespace Sanderling.Navigation
 
             CameraController camera = new CameraController(viewport, metersToModel);
             camera.PrepareViewport();
+            DisplayModeDescription originalDisplayMode = ApplyNavigationDisplayMode(viewport, settings);
 
             NavigationState state = new NavigationState();
             state.Mode = _requestedMode.HasValue ? _requestedMode.Value : settings.DefaultMode;
@@ -166,6 +167,10 @@ namespace Sanderling.Navigation
 
                 if (!_viewDestroyed)
                 {
+                    if (originalDisplayMode != null)
+                    {
+                        try { viewport.DisplayMode = originalDisplayMode; } catch { }
+                    }
                     try { _view.Redraw(); } catch { }
                 }
 
@@ -341,6 +346,35 @@ namespace Sanderling.Navigation
                 // Treated as not saved
             }
             return null;
+        }
+
+        /// <summary>
+        /// Switches the viewport to the display mode chosen for navigation (SanderlingSettings > Display mode).
+        /// </summary>
+        /// <returns>The viewport's original display mode to restore on exit, or null if nothing was changed.</returns>
+        private static DisplayModeDescription ApplyNavigationDisplayMode(RhinoViewport viewport, NavigationSettings settings)
+        {
+            if (settings.NavigationDisplayMode == Guid.Empty) return null;
+            try
+            {
+                DisplayModeDescription target = DisplayModeDescription.GetDisplayMode(settings.NavigationDisplayMode);
+                DisplayModeDescription current = viewport.DisplayMode;
+                if (target == null)
+                {
+                    RhinoApp.WriteLine("Sanderling: The navigation display mode no longer exists; keeping the current one. Choose another in SanderlingSettings.");
+                    return null;
+                }
+                if (current == null || current.Id == target.Id) return null;
+
+                viewport.DisplayMode = target;
+                RhinoApp.WriteLine("Sanderling: Navigating in display mode \"{0}\"; \"{1}\" is restored on exit.",
+                                   target.LocalName ?? target.EnglishName, current.LocalName ?? current.EnglishName);
+                return current;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>
