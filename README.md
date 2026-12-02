@@ -47,6 +47,7 @@ Clicking a toolbar button while navigating ends navigation first, then runs the 
 | `SanderlingSettings` | Adjusts navigation parameters; the `Collision` option opens the collision page |
 | `SanderlingLayers` | Chooses which layers take part in Walk mode ground and collision (saved with the .3dm) |
 | `SanderlingRefresh` | Rebuilds the cached navigation geometry of the active document |
+| `SanderlingMeshCheck` | Selects visible objects without a complete render mesh; Rhino re-meshes them on every navigation frame ("Creating meshes"), which slows navigation down |
 
 ## Controls
 

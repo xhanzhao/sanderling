@@ -137,6 +137,7 @@ namespace Sanderling.Navigation
                 hud.Enabled = true;
                 state.HudDirty = true;
                 PrintHelp(settings, state.Mode);
+                WarnAboutMissingRenderMeshes();
 
                 NavigationController controller = ControllerFor(state.Mode);
                 if (controller.OnActivated())
@@ -341,6 +342,26 @@ namespace Sanderling.Navigation
                 // Treated as not saved
             }
             return null;
+        }
+
+        /// <summary>
+        /// Objects without a render mesh are re-meshed by Rhino on every full redraw, i.e. on every navigation frame
+        /// (Rhino's own mouse navigation skips this). Tell the user which command finds them.
+        /// </summary>
+        private void WarnAboutMissingRenderMeshes()
+        {
+            try
+            {
+                int count = Scene.RenderMeshCheck.FindMissing(_doc).Count;
+                if (count == 0) return;
+                RhinoApp.WriteLine("Sanderling: {0} visible objects have no complete render mesh. Rhino tries to mesh them on every frame " +
+                                   "(\"Creating meshes\"), which slows navigation down. After navigation, run SanderlingMeshCheck to select them.",
+                                   count);
+            }
+            catch (Exception)
+            {
+                // Diagnostics only; never block navigation
+            }
         }
 
         private NavigationController ControllerFor(NavigationMode mode)
