@@ -137,10 +137,9 @@ namespace Sanderling.Navigation
                 hud.Enabled = true;
                 state.HudDirty = true;
                 PrintHelp(settings, state.Mode);
-                WarnAboutMissingRenderMeshes();
 
                 NavigationController controller = ControllerFor(state.Mode);
-                if (controller.OnActivated())
+                if (PrepareRenderMeshes(state, input) && controller.OnActivated())
                 {
                     RunLoop(input, controller, state, settings);
                 }
@@ -345,23 +344,59 @@ namespace Sanderling.Navigation
         }
 
         /// <summary>
-        /// Objects without a render mesh are re-meshed by Rhino on every full redraw, i.e. on every navigation frame
-        /// (Rhino's own mouse navigation skips this). Tell the user which command finds them.
+        /// Rhino creates an object's render mesh the first time a full redraw sees it. Its own mouse navigation
+        /// draws in dynamic display mode and postpones that, but a plug-in can only request full redraws, so every
+        /// navigation frame that brings unmeshed objects into view stalled on "Creating meshes". All missing render
+        /// meshes of visible objects are therefore created once, up front, with a progress meter (Esc cancels).
+        /// Objects that still have no complete mesh afterwards cannot be meshed and would be retried every frame.
         /// </summary>
-        private void WarnAboutMissingRenderMeshes()
+        /// <returns>false if the user cancelled; navigation then ends.</returns>
+        private bool PrepareRenderMeshes(NavigationState state, InputController input)
         {
+            System.Collections.Generic.List<Rhino.DocObjects.RhinoObject> missing;
             try
             {
-                int count = Scene.RenderMeshCheck.FindMissing(_doc).Count;
-                if (count == 0) return;
-                RhinoApp.WriteLine("Sanderling: {0} visible objects have no complete render mesh. Rhino tries to mesh them on every frame " +
-                                   "(\"Creating meshes\"), which slows navigation down. After navigation, run SanderlingMeshCheck to select them.",
-                                   count);
+                missing = Scene.RenderMeshCheck.FindMissingGeometry(_doc);
             }
             catch (Exception)
             {
-                // Diagnostics only; never block navigation
+                return true; // diagnostics only; never block navigation
             }
+            if (missing.Count == 0) return true;
+
+            RhinoApp.WriteLine("Sanderling: Creating render meshes for {0} objects... (press Esc to cancel)", missing.Count);
+            Stopwatch timer = Stopwatch.StartNew();
+            bool cancelled;
+            using (Scene.BuildProgress progress = new Scene.BuildProgress("Sanderling: Creating render meshes",
+                       () => _exitRequested || input.EscapePressed || input.OutsideClickPending,
+                       percent => ShowMeshProgress(state, percent)))
+            {
+                Scene.RenderMeshCheck.CreateMissing(missing, progress);
+                cancelled = progress.Cancelled;
+            }
+            state.BuildMessage = null;
+            state.HudDirty = true;
+            if (cancelled)
+            {
+                RhinoApp.WriteLine("Sanderling: Creating render meshes cancelled. The meshes created so far are kept.");
+                return false;
+            }
+
+            int remaining = 0;
+            try { remaining = Scene.RenderMeshCheck.FindMissing(_doc).Count; } catch (Exception) { }
+            RhinoApp.WriteLine("Sanderling: Render meshes ready ({0:0} ms).", timer.Elapsed.TotalMilliseconds);
+            if (remaining > 0)
+            {
+                RhinoApp.WriteLine("Sanderling: {0} visible objects could not be fully meshed. Rhino retries them on every frame, " +
+                                   "which slows navigation down. After navigation, run SanderlingMeshCheck to select them.", remaining);
+            }
+            return true;
+        }
+
+        private void ShowMeshProgress(NavigationState state, int percent)
+        {
+            state.BuildMessage = string.Format(CultureInfo.InvariantCulture, "CREATING MESHES  {0}%   Esc to cancel", percent);
+            if (!_viewDestroyed) _view.Redraw();
         }
 
         private NavigationController ControllerFor(NavigationMode mode)

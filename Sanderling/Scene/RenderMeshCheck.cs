@@ -20,6 +20,47 @@ namespace Sanderling.Scene
         /// <summary>Visible surface-type objects (and block instances containing them) without a complete render mesh.</summary>
         public static List<RhinoObject> FindMissing(RhinoDoc doc)
         {
+            return Find(doc, null);
+        }
+
+        /// <summary>
+        /// The objects that actually need meshing: like FindMissing, but block instances are replaced by the
+        /// block definition geometry that lacks meshes (each definition object listed once).
+        /// </summary>
+        public static List<RhinoObject> FindMissingGeometry(RhinoDoc doc)
+        {
+            List<RhinoObject> leaves = new List<RhinoObject>();
+            Find(doc, leaves);
+            return leaves;
+        }
+
+        /// <summary>
+        /// Creates the missing render meshes up front with the same parameters Rhino would use, so navigation
+        /// frames do not have to (Rhino meshes an object the first time a full redraw sees it).
+        /// </summary>
+        /// <returns>Number of objects processed before finishing or being cancelled.</returns>
+        public static int CreateMissing(List<RhinoObject> objects, BuildProgress progress)
+        {
+            int done = 0;
+            foreach (RhinoObject obj in objects)
+            {
+                try
+                {
+                    MeshingParameters mp = obj.GetRenderMeshParameters();
+                    obj.CreateMeshes(MeshType.Render, mp, false);
+                }
+                catch
+                {
+                    // Objects that cannot be meshed are reported by SanderlingMeshCheck
+                }
+                done++;
+                if (progress != null && !progress.Report(done, objects.Count)) break;
+            }
+            return done;
+        }
+
+        private static List<RhinoObject> Find(RhinoDoc doc, List<RhinoObject> leaves)
+        {
             List<RhinoObject> result = new List<RhinoObject>();
             if (doc == null) return result;
 
@@ -39,12 +80,13 @@ namespace Sanderling.Scene
             foreach (RhinoObject obj in doc.Objects.GetObjectList(settings))
             {
                 if (obj == null) continue;
-                if (IsMissing(obj, definitions, 0)) result.Add(obj);
+                if (IsMissing(obj, definitions, 0, leaves)) result.Add(obj);
             }
             return result;
         }
 
-        private static bool IsMissing(RhinoObject obj, Dictionary<int, bool> definitions, int depth)
+        /// <param name="leaves">Optional; receives every non-block object without a complete render mesh</param>
+        private static bool IsMissing(RhinoObject obj, Dictionary<int, bool> definitions, int depth, List<RhinoObject> leaves)
         {
             InstanceObject instance = obj as InstanceObject;
             if (instance != null)
@@ -62,10 +104,10 @@ namespace Sanderling.Scene
                 {
                     foreach (RhinoObject child in children)
                     {
-                        if (child != null && IsMissing(child, definitions, depth + 1))
+                        if (child != null && IsMissing(child, definitions, depth + 1, leaves))
                         {
                             missing = true;
-                            break;
+                            if (leaves == null) break; // only the answer is needed, not every child
                         }
                     }
                 }
@@ -89,7 +131,9 @@ namespace Sanderling.Scene
             {
                 return false;
             }
-            return count < expected;
+            if (count >= expected) return false;
+            if (leaves != null) leaves.Add(obj);
+            return true;
         }
     }
 }
