@@ -209,6 +209,13 @@ namespace Sanderling.Display
             Add("FPS: " + fps + "   Units: " + _state.UnitSystemName, TextDim, BodySize, x, y);
             y += LineHeight;
 
+            if (_settings.DrawDistance > 0.0)
+            {
+                Add("Draw distance: " + _settings.DrawDistance.ToString("0.#", CultureInfo.InvariantCulture) + " m",
+                    TextDim, BodySize, x, y);
+                y += LineHeight;
+            }
+
             if (walk && _state.ShowStats)
             {
                 Add(string.Format(CultureInfo.InvariantCulture, "Physics: {0:0.00} ms   Tris: {1}",

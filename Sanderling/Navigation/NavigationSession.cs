@@ -117,6 +117,7 @@ namespace Sanderling.Navigation
 
             _fly = new FlyNavigationController(camera, state, settings, metersToModel);
             NavigationHUD hud = new NavigationHUD(state, settings, viewport.Id);
+            DistanceCuller culler = CreateCuller(state, settings, metersToModel);
             InputController input = new InputController(_view.Handle);
             _input = input;
             // A long geometry build in Walk mode is cancelled by Esc, a click outside the viewport,
@@ -136,6 +137,7 @@ namespace Sanderling.Navigation
                 }
 
                 hud.Enabled = true;
+                if (culler != null) culler.Enabled = true;
                 state.HudDirty = true;
                 PrintHelp(settings, state.Mode);
 
@@ -156,6 +158,7 @@ namespace Sanderling.Navigation
                 input.Dispose();          // Remove hooks, release and show the cursor
                 input.ReplayOutsideClick();   // a click outside the viewport now does what it normally does
                 hud.Enabled = false;
+                if (culler != null) culler.Enabled = false;
                 UnsubscribeEvents();
 
                 // Only the speed levels (one per mode) are remembered between sessions.
@@ -171,7 +174,13 @@ namespace Sanderling.Navigation
                     {
                         try { viewport.DisplayMode = originalDisplayMode; } catch { }
                     }
-                    try { _view.Redraw(); } catch { }
+                    try
+                    {
+                        // Another view may have been redrawn while distant objects were culled
+                        if (culler != null) _doc.Views.Redraw();
+                        else _view.Redraw();
+                    }
+                    catch { }
                 }
 
                 if (!string.IsNullOrEmpty(_exitReason))
@@ -346,6 +355,23 @@ namespace Sanderling.Navigation
                 // Treated as not saved
             }
             return null;
+        }
+
+        /// <summary>Creates the draw distance culler (SanderlingSettings > Draw distance), or null when it is off.</summary>
+        private DistanceCuller CreateCuller(NavigationState state, NavigationSettings settings, double metersToModel)
+        {
+            if (settings.DrawDistance <= 0.0) return null;
+            try
+            {
+                DistanceCuller culler = new DistanceCuller(_doc, state, settings.DrawDistance * metersToModel);
+                RhinoApp.WriteLine("Sanderling: Draw distance {0:0.#} m - objects farther from the camera are not drawn while navigating (SanderlingSettings, 0 = off).",
+                                   settings.DrawDistance);
+                return culler;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
         }
 
         /// <summary>

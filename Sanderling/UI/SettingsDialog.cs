@@ -94,7 +94,10 @@ namespace Sanderling.UI
                           () => _nav.ShowHud, v => _nav.ShowHud = v),
                 NumberRow("Max FPS", "Frame rate cap, 0 = unlimited.", 0, 500, 0, false,
                           () => _nav.MaxFps, v => _nav.MaxFps = (int)Math.Round(v)),
-                DisplayModeRow());
+                DisplayModeRow(),
+                NumberRow("Draw distance (m)", "Objects farther than this from the camera are not drawn while navigating " +
+                          "(Rhino draws everything in the viewing direction, even behind walls). 0 = draw everything.",
+                          0, 2000, 0, false, () => _nav.DrawDistance, v => _nav.DrawDistance = v));
         }
 
         /// <summary>Display mode used while navigating: "Keep current" or one of Rhino's display modes.</summary>

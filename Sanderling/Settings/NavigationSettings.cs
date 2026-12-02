@@ -129,6 +129,12 @@ namespace Sanderling.Settings
         /// </summary>
         public Guid NavigationDisplayMode { get; set; }
 
+        /// <summary>
+        /// Objects farther than this from the camera (meters, nearest point of their bounding box) are not drawn
+        /// during navigation. 0 = off (draw everything).
+        /// </summary>
+        public double DrawDistance { get; set; }
+
         /// <summary>Walk mode: camera height above the ground, in meters.</summary>
         public double EyeHeight { get; set; }
         /// <summary>Walk mode: largest height difference climbed automatically, in meters.</summary>
@@ -158,6 +164,7 @@ namespace Sanderling.Settings
             ShowHud = true;
             DefaultMode = NavigationMode.Fly;
             NavigationDisplayMode = Guid.Empty;
+            DrawDistance = 0.0;
             EyeHeight = DefaultEyeHeight;
             MaxStepHeight = DefaultMaxStepHeight;
             GroundSearchDistance = DefaultGroundSearchDistance;
@@ -182,6 +189,7 @@ namespace Sanderling.Settings
         private const string KeyWalkSpeedIndex = "WalkSpeedIndex";
         private const string KeyDefaultMode = "DefaultMode";
         private const string KeyDisplayMode = "NavigationDisplayMode";
+        private const string KeyDrawDistance = "DrawDistance";
         private const string KeyEyeHeight = "EyeHeight";
         private const string KeyMaxStepHeight = "MaxStepHeight";
         private const string KeyGroundSearchDistance = "GroundSearchDistance";
@@ -211,6 +219,7 @@ namespace Sanderling.Settings
                 Guid displayMode;
                 s.NavigationDisplayMode = Guid.TryParse(store.GetString(KeyDisplayMode, string.Empty), out displayMode)
                     ? displayMode : Guid.Empty;
+                s.DrawDistance = Clamp(store.GetDouble(KeyDrawDistance, 0.0), 0.0, 2000.0);
                 s.EyeHeight = Clamp(store.GetDouble(KeyEyeHeight, DefaultEyeHeight), 0.3, 3.0);
                 s.MaxStepHeight = Clamp(store.GetDouble(KeyMaxStepHeight, DefaultMaxStepHeight), 0.0, 1.0);
                 s.GroundSearchDistance = Clamp(store.GetDouble(KeyGroundSearchDistance, DefaultGroundSearchDistance), 1.0, 1000.0);
@@ -241,6 +250,7 @@ namespace Sanderling.Settings
             store.SetInteger(KeyWalkSpeedIndex, WalkSpeedIndex);
             store.SetInteger(KeyDefaultMode, (int)DefaultMode);
             store.SetString(KeyDisplayMode, NavigationDisplayMode == Guid.Empty ? string.Empty : NavigationDisplayMode.ToString());
+            store.SetDouble(KeyDrawDistance, DrawDistance);
             store.SetDouble(KeyEyeHeight, EyeHeight);
             store.SetDouble(KeyMaxStepHeight, MaxStepHeight);
             store.SetDouble(KeyGroundSearchDistance, GroundSearchDistance);

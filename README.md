@@ -93,6 +93,8 @@ The first Walk session in a model builds a geometry cache; later sessions reuse 
 
 **Large models:** before navigation starts, Sanderling creates any missing render meshes of visible objects (progress in the HUD and status bar, Esc cancels), because Rhino would otherwise create them during navigation frames. For a higher frame rate, pick a light display mode (for example a copy of Shaded with edges, isocurves, shadows and transparency off) under **Display mode** in `SanderlingSettings`: navigation switches to it and restores the view's own mode on exit.
 
+Rhino only skips objects outside the view; it still draws everything in the viewing direction, even buildings hidden behind walls. Set **Draw distance** in `SanderlingSettings` (for example 50 m inside a building) so objects farther from the camera are not drawn while navigating; 0 draws everything.
+
 ## Settings
 
 Run `SanderlingSettings` (or click the gear button) to open the settings window: each number has a slider and a number box, the tabs are General, Movement, Walk and Objects, and Save / Cancel / Reset defaults are at the bottom. Drag the header to move the window; Esc closes it without saving. In scripts and macros, `-SanderlingSettings` uses the command-line options listed below instead.
