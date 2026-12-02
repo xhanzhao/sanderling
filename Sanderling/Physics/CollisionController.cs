@@ -32,7 +32,9 @@ namespace Sanderling.Physics
     /// </summary>
     internal sealed class CollisionController
     {
-        private const int MaxSubsteps = 32;
+        // Enough substeps (each at most half the body radius) for one 0.25 s frame at high boost speeds,
+        // so low frame rates on heavy models do not make fast movement skip through thin walls.
+        private const int MaxSubsteps = 64;
         private const int MaxPushIterations = 4;
 
         private readonly NavigationBody _body;

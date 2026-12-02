@@ -21,9 +21,12 @@ namespace Sanderling.Navigation
     /// </summary>
     internal sealed class NavigationSession
     {
-        private const double MaxDeltaTime = 0.1;
+        // Longest frame time that still counts fully as movement. Movement is speed * dt, so a lower cap makes the
+        // camera slower than the configured speed whenever a frame takes longer than the cap (heavy models at
+        // low FPS). 0.25 s keeps the real speed down to 4 FPS and still prevents a "teleport" after a long stall.
+        private const double MaxDeltaTime = 0.25;
         private const double FlashDuration = 2.5;     // seconds a HUD message stays visible
-        private const string SavedViewPrefix = "Sanderling View "; // Compensate at most 0.1 s after a stall to avoid "teleporting"
+        private const string SavedViewPrefix = "Sanderling View ";
 
         private static NavigationSession _current;
 
@@ -190,10 +193,10 @@ namespace Sanderling.Navigation
                 if (_exitRequested || _viewDestroyed) break;
 
                 double frameStart = clock.Elapsed.TotalSeconds;
-                double dt = frameStart - lastTime;
+                double rawDt = frameStart - lastTime;
                 lastTime = frameStart;
-                if (dt < 0.0) dt = 0.0;
-                if (dt > MaxDeltaTime) dt = MaxDeltaTime;
+                if (rawDt < 0.0) rawDt = 0.0;
+                double dt = rawDt > MaxDeltaTime ? MaxDeltaTime : rawDt;
 
                 InputFrame frame = input.Update(state.LookMode);
                 if (frame.ClickedOutside)
@@ -260,7 +263,7 @@ namespace Sanderling.Navigation
                     fpsFrames++;
                 }
 
-                fpsWindow += dt;
+                fpsWindow += rawDt; // real time, so the HUD shows the true frame rate even below the dt cap
                 if (fpsWindow >= 0.5)
                 {
                     if (fpsFrames > 0) state.Fps = fpsFrames / fpsWindow;

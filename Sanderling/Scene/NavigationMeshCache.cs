@@ -9,8 +9,9 @@ namespace Sanderling.Scene
     /// A mesh converted to a flat world-space triangle array (3 points per triangle, quads split in two).
     /// Per-frame collision and ground queries use plain coordinate math on these arrays instead of the slower Mesh API.
     ///
-    /// Large meshes get their own triangle RTree, built lazily the first time the mesh is queried,
-    /// so only meshes the user actually walks near pay that cost.
+    /// Large meshes get their own triangle RTree. It is built together with the cached mesh (while the
+    /// "Preparing geometry" progress is shown), not lazily on the first query: on large models a lazy build
+    /// stalled a frame for every big mesh the user walked up to, which showed up as stutter while moving.
     /// </summary>
     internal sealed class TriangleMesh
     {
@@ -90,10 +91,19 @@ namespace Sanderling.Scene
                 return;
             }
 
-            EnsureTree();
+            EnsureTree(); // normally already built by PrepareQueries; kept as a safety net
             _searchTarget = results;
             _tree.Search(box, _searchHandler);
             _searchTarget = null;
+        }
+
+        /// <summary>
+        /// Builds the per-mesh triangle RTree up front (if the mesh is large enough to need one), so that
+        /// per-frame queries never pay for it. The tree is kept with the cached mesh across sessions.
+        /// </summary>
+        public void PrepareQueries()
+        {
+            if (TriangleCount > TreeThreshold) EnsureTree();
         }
 
         private void EnsureTree()
@@ -235,7 +245,9 @@ namespace Sanderling.Scene
             foreach (Mesh mesh in meshes)
             {
                 TriangleMesh tm = TriangleMesh.FromMesh(mesh, xform);
-                if (tm != null) output.Add(tm);
+                if (tm == null) continue;
+                tm.PrepareQueries();
+                output.Add(tm);
             }
         }
 
