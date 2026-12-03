@@ -21,9 +21,12 @@ namespace Sanderling.Navigation
     /// </summary>
     internal sealed class NavigationSession
     {
-        private const double MaxDeltaTime = 0.1;
+        // Longest frame time that still counts fully as movement. Movement is speed * dt, so a lower cap makes the
+        // camera slower than the configured speed whenever a frame takes longer than the cap (heavy models at
+        // low FPS). 0.25 s keeps the real speed down to 4 FPS and still prevents a "teleport" after a long stall.
+        private const double MaxDeltaTime = 0.25;
         private const double FlashDuration = 2.5;     // seconds a HUD message stays visible
-        private const string SavedViewPrefix = "Sanderling View "; // Compensate at most 0.1 s after a stall to avoid "teleporting"
+        private const string SavedViewPrefix = "Sanderling View ";
 
         private static NavigationSession _current;
 
@@ -97,6 +100,7 @@ namespace Sanderling.Navigation
 
             CameraController camera = new CameraController(viewport, metersToModel);
             camera.PrepareViewport();
+            DisplayModeDescription originalDisplayMode = ApplyNavigationDisplayMode(viewport, settings);
 
             NavigationState state = new NavigationState();
             state.Mode = _requestedMode.HasValue ? _requestedMode.Value : settings.DefaultMode;
@@ -113,6 +117,7 @@ namespace Sanderling.Navigation
 
             _fly = new FlyNavigationController(camera, state, settings, metersToModel);
             NavigationHUD hud = new NavigationHUD(state, settings, viewport.Id);
+            DistanceCuller culler = CreateCuller(state, settings, metersToModel);
             InputController input = new InputController(_view.Handle);
             _input = input;
             // A long geometry build in Walk mode is cancelled by Esc, a click outside the viewport,
@@ -132,11 +137,12 @@ namespace Sanderling.Navigation
                 }
 
                 hud.Enabled = true;
+                if (culler != null) culler.Enabled = true;
                 state.HudDirty = true;
                 PrintHelp(settings, state.Mode);
 
                 NavigationController controller = ControllerFor(state.Mode);
-                if (controller.OnActivated())
+                if (PrepareRenderMeshes(state, input) && controller.OnActivated())
                 {
                     RunLoop(input, controller, state, settings);
                 }
@@ -152,6 +158,7 @@ namespace Sanderling.Navigation
                 input.Dispose();          // Remove hooks, release and show the cursor
                 input.ReplayOutsideClick();   // a click outside the viewport now does what it normally does
                 hud.Enabled = false;
+                if (culler != null) culler.Enabled = false;
                 UnsubscribeEvents();
 
                 // Only the speed levels (one per mode) are remembered between sessions.
@@ -163,7 +170,17 @@ namespace Sanderling.Navigation
 
                 if (!_viewDestroyed)
                 {
-                    try { _view.Redraw(); } catch { }
+                    if (originalDisplayMode != null)
+                    {
+                        try { viewport.DisplayMode = originalDisplayMode; } catch { }
+                    }
+                    try
+                    {
+                        // Another view may have been redrawn while distant objects were culled
+                        if (culler != null) _doc.Views.Redraw();
+                        else _view.Redraw();
+                    }
+                    catch { }
                 }
 
                 if (!string.IsNullOrEmpty(_exitReason))
@@ -190,10 +207,10 @@ namespace Sanderling.Navigation
                 if (_exitRequested || _viewDestroyed) break;
 
                 double frameStart = clock.Elapsed.TotalSeconds;
-                double dt = frameStart - lastTime;
+                double rawDt = frameStart - lastTime;
                 lastTime = frameStart;
-                if (dt < 0.0) dt = 0.0;
-                if (dt > MaxDeltaTime) dt = MaxDeltaTime;
+                if (rawDt < 0.0) rawDt = 0.0;
+                double dt = rawDt > MaxDeltaTime ? MaxDeltaTime : rawDt;
 
                 InputFrame frame = input.Update(state.LookMode);
                 if (frame.ClickedOutside)
@@ -260,7 +277,7 @@ namespace Sanderling.Navigation
                     fpsFrames++;
                 }
 
-                fpsWindow += dt;
+                fpsWindow += rawDt; // real time, so the HUD shows the true frame rate even below the dt cap
                 if (fpsWindow >= 0.5)
                 {
                     if (fpsFrames > 0) state.Fps = fpsFrames / fpsWindow;
@@ -338,6 +355,108 @@ namespace Sanderling.Navigation
                 // Treated as not saved
             }
             return null;
+        }
+
+        /// <summary>Creates the draw distance culler (SanderlingSettings > Draw distance), or null when it is off.</summary>
+        private DistanceCuller CreateCuller(NavigationState state, NavigationSettings settings, double metersToModel)
+        {
+            if (settings.DrawDistance <= 0.0) return null;
+            try
+            {
+                DistanceCuller culler = new DistanceCuller(_doc, state, settings.DrawDistance * metersToModel);
+                RhinoApp.WriteLine("Sanderling: Draw distance {0:0.#} m - objects farther from the camera are not drawn while navigating (SanderlingSettings, 0 = off).",
+                                   settings.DrawDistance);
+                return culler;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Switches the viewport to the display mode chosen for navigation (SanderlingSettings > Display mode).
+        /// </summary>
+        /// <returns>The viewport's original display mode to restore on exit, or null if nothing was changed.</returns>
+        private static DisplayModeDescription ApplyNavigationDisplayMode(RhinoViewport viewport, NavigationSettings settings)
+        {
+            if (settings.NavigationDisplayMode == Guid.Empty) return null;
+            try
+            {
+                DisplayModeDescription target = DisplayModeDescription.GetDisplayMode(settings.NavigationDisplayMode);
+                DisplayModeDescription current = viewport.DisplayMode;
+                if (target == null)
+                {
+                    RhinoApp.WriteLine("Sanderling: The navigation display mode no longer exists; keeping the current one. Choose another in SanderlingSettings.");
+                    return null;
+                }
+                if (current == null || current.Id == target.Id) return null;
+
+                viewport.DisplayMode = target;
+                RhinoApp.WriteLine("Sanderling: Navigating in display mode \"{0}\"; \"{1}\" is restored on exit.",
+                                   target.LocalName ?? target.EnglishName, current.LocalName ?? current.EnglishName);
+                return current;
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Rhino creates an object's render mesh the first time a full redraw sees it. Its own mouse navigation
+        /// draws in dynamic display mode and postpones that, but a plug-in can only request full redraws, so every
+        /// navigation frame that brings unmeshed objects into view stalled on "Creating meshes". All missing render
+        /// meshes of visible objects are therefore created once, up front, with a progress meter (Esc cancels).
+        /// Objects that still have no complete mesh afterwards cannot be meshed and would be retried every frame.
+        /// </summary>
+        /// <returns>false if the user cancelled; navigation then ends.</returns>
+        private bool PrepareRenderMeshes(NavigationState state, InputController input)
+        {
+            System.Collections.Generic.List<Rhino.DocObjects.RhinoObject> missing;
+            try
+            {
+                missing = Scene.RenderMeshCheck.FindMissingGeometry(_doc);
+            }
+            catch (Exception)
+            {
+                return true; // diagnostics only; never block navigation
+            }
+            if (missing.Count == 0) return true;
+
+            RhinoApp.WriteLine("Sanderling: Creating render meshes for {0} objects... (press Esc to cancel)", missing.Count);
+            Stopwatch timer = Stopwatch.StartNew();
+            bool cancelled;
+            using (Scene.BuildProgress progress = new Scene.BuildProgress("Sanderling: Creating render meshes",
+                       () => _exitRequested || input.EscapePressed || input.OutsideClickPending,
+                       percent => ShowMeshProgress(state, percent)))
+            {
+                Scene.RenderMeshCheck.CreateMissing(missing, progress);
+                cancelled = progress.Cancelled;
+            }
+            state.BuildMessage = null;
+            state.HudDirty = true;
+            if (cancelled)
+            {
+                RhinoApp.WriteLine("Sanderling: Creating render meshes cancelled. The meshes created so far are kept.");
+                return false;
+            }
+
+            int remaining = 0;
+            try { remaining = Scene.RenderMeshCheck.FindMissing(_doc).Count; } catch (Exception) { }
+            RhinoApp.WriteLine("Sanderling: Render meshes ready ({0:0} ms).", timer.Elapsed.TotalMilliseconds);
+            if (remaining > 0)
+            {
+                RhinoApp.WriteLine("Sanderling: {0} visible objects could not be fully meshed. Rhino retries them on every frame, " +
+                                   "which slows navigation down. After navigation, run SanderlingMeshCheck to select them.", remaining);
+            }
+            return true;
+        }
+
+        private void ShowMeshProgress(NavigationState state, int percent)
+        {
+            state.BuildMessage = string.Format(CultureInfo.InvariantCulture, "CREATING MESHES  {0}%   Esc to cancel", percent);
+            if (!_viewDestroyed) _view.Redraw();
         }
 
         private NavigationController ControllerFor(NavigationMode mode)

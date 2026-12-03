@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Eto.Drawing;
 using Eto.Forms;
+using Rhino.Display;
 using Sanderling.Navigation;
 using Sanderling.Settings;
 
@@ -92,7 +93,42 @@ namespace Sanderling.UI
                 ToggleRow("Show HUD", "Show the info panel when navigation starts. H hides it during navigation.",
                           () => _nav.ShowHud, v => _nav.ShowHud = v),
                 NumberRow("Max FPS", "Frame rate cap, 0 = unlimited.", 0, 500, 0, false,
-                          () => _nav.MaxFps, v => _nav.MaxFps = (int)Math.Round(v)));
+                          () => _nav.MaxFps, v => _nav.MaxFps = (int)Math.Round(v)),
+                DisplayModeRow(),
+                NumberRow("Draw distance (m)", "Objects farther than this from the camera are not drawn while navigating " +
+                          "(Rhino draws everything in the viewing direction, even behind walls). 0 = draw everything.",
+                          0, 2000, 0, false, () => _nav.DrawDistance, v => _nav.DrawDistance = v));
+        }
+
+        /// <summary>Display mode used while navigating: "Keep current" or one of Rhino's display modes.</summary>
+        private Control DisplayModeRow()
+        {
+            const string tooltip = "Display mode used while navigating; the view's own mode comes back on exit. " +
+                                   "A light mode (no edges, shadows or transparency) gives a much higher frame rate on large models.";
+            List<string> names = new List<string> { "Keep current" };
+            List<Guid> ids = new List<Guid> { Guid.Empty };
+            DisplayModeDescription[] modes = null;
+            try { modes = DisplayModeDescription.GetDisplayModes(); } catch (Exception) { }
+            if (modes != null)
+            {
+                foreach (DisplayModeDescription mode in modes)
+                {
+                    if (mode == null || mode.Id == Guid.Empty) continue;
+                    names.Add(mode.LocalName ?? mode.EnglishName);
+                    ids.Add(mode.Id);
+                }
+            }
+
+            InkPicker picker = new InkPicker(names.ToArray()) { ToolTip = tooltip };
+            Action refresh = () =>
+            {
+                int index = ids.IndexOf(_nav.NavigationDisplayMode);
+                picker.SelectedIndex = index < 0 ? 0 : index; // a deleted display mode falls back to "Keep current"
+            };
+            _refreshers.Add(refresh);
+            refresh();
+            picker.SelectedIndexChanged += (sender, e) => _nav.NavigationDisplayMode = ids[picker.SelectedIndex];
+            return Row(new TableCell(RowLabel("Display mode", tooltip), true), new TableCell(Middle(picker)));
         }
 
         private Control BuildMovementPage()

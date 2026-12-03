@@ -351,6 +351,71 @@ namespace Sanderling.UI
         }
     }
 
+    /// <summary>
+    /// Drop-down picker for longer lists: the selected text with a small arrow in an ink frame; a click opens
+    /// a context menu with all options.
+    /// </summary>
+    internal sealed class InkPicker : InkDrawable
+    {
+        private const int PickerWidth = 192;
+
+        private readonly string[] _options;
+        private readonly Font _font = InkTheme.Body(8.5f);
+        private int _selected;
+
+        public event EventHandler SelectedIndexChanged;
+
+        public InkPicker(string[] options)
+        {
+            _options = options;
+            Size = new Size(PickerWidth, 24);
+            Cursor = Cursors.Pointer;
+            MouseDown += (sender, e) =>
+            {
+                if (e.Buttons != MouseButtons.Primary) return;
+                ContextMenu menu = new ContextMenu();
+                for (int i = 0; i < _options.Length; i++)
+                {
+                    int index = i;
+                    RadioMenuItem item = new RadioMenuItem { Text = _options[i], Checked = i == _selected };
+                    item.Click += (s2, e2) =>
+                    {
+                        if (index == _selected) return;
+                        SelectedIndex = index;
+                        if (SelectedIndexChanged != null) SelectedIndexChanged(this, EventArgs.Empty);
+                    };
+                    menu.Items.Add(item);
+                }
+                menu.Show(this, new PointF(0f, Height));
+                e.Handled = true;
+            };
+        }
+
+        public int SelectedIndex
+        {
+            get { return _selected; }
+            set
+            {
+                if (value == _selected) return;
+                _selected = value;
+                Invalidate();
+            }
+        }
+
+        protected override void Draw(Graphics g, RectangleF b)
+        {
+            if (Hover) g.FillRectangle(InkTheme.PaperHover, b);
+            string text = _selected >= 0 && _selected < _options.Length ? _options[_selected] : string.Empty;
+            SizeF size = g.MeasureString(_font, text);
+            g.DrawText(_font, InkTheme.Ink, 8f, (b.Height - size.Height) / 2f, text);
+
+            // Small downward arrow at the right
+            float cx = b.Width - 12f, cy = b.Height / 2f;
+            g.FillPolygon(InkTheme.Ink, new PointF(cx - 4f, cy - 2f), new PointF(cx + 4f, cy - 2f), new PointF(cx, cy + 3f));
+            DrawFrame(g, InkTheme.Ink, b);
+        }
+    }
+
     internal enum InkButtonStyle
     {
         Primary,  // filled with ink

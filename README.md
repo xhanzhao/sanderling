@@ -47,6 +47,7 @@ Clicking a toolbar button while navigating ends navigation first, then runs the 
 | `SanderlingSettings` | Adjusts navigation parameters; the `Collision` option opens the collision page |
 | `SanderlingLayers` | Chooses which layers take part in Walk mode ground and collision (saved with the .3dm) |
 | `SanderlingRefresh` | Rebuilds the cached navigation geometry of the active document |
+| `SanderlingMeshCheck` | Selects visible objects without a complete render mesh; Rhino re-meshes them on every navigation frame ("Creating meshes"), which slows navigation down |
 
 ## Controls
 
@@ -89,6 +90,10 @@ Tips:
 | Only | Only selected layers and their sub-layers take part | Very large models |
 
 The first Walk session in a model builds a geometry cache; later sessions reuse it and only rebuild changed objects. On large models the build shows its progress in the HUD and the status bar; press Esc to cancel it (navigation then ends, and the objects built so far are kept for next time). Run `SanderlingRefresh` if the cache ever seems out of date.
+
+**Large models:** before navigation starts, Sanderling creates any missing render meshes of visible objects (progress in the HUD and status bar, Esc cancels), because Rhino would otherwise create them during navigation frames. For a higher frame rate, pick a light display mode (for example a copy of Shaded with edges, isocurves, shadows and transparency off) under **Display mode** in `SanderlingSettings`: navigation switches to it and restores the view's own mode on exit.
+
+Rhino only skips objects outside the view; it still draws everything in the viewing direction, even buildings hidden behind walls. Set **Draw distance** in `SanderlingSettings` (for example 50 m inside a building) so objects farther from the camera are not drawn while navigating; 0 draws everything.
 
 ## Settings
 

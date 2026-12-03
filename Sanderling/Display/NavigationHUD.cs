@@ -78,6 +78,11 @@ namespace Sanderling.Display
         // We measure the text bounding box once per font size to compute an offset so text always lands where expected.
         private readonly Dictionary<int, int> _textTopOffset = new Dictionary<int, int>();
 
+        // Measured text rectangles relative to the item's top-left, keyed by size and text. The HUD is drawn every
+        // frame and most lines never change, so this avoids ~30 Measure2dText calls per frame.
+        private const int MaxMeasureCache = 512;
+        private readonly Dictionary<string, Rectangle> _measureCache = new Dictionary<string, Rectangle>();
+
         public NavigationHUD(NavigationState state, NavigationSettings settings, Guid viewportId)
         {
             _state = state;
@@ -204,6 +209,13 @@ namespace Sanderling.Display
             Add("FPS: " + fps + "   Units: " + _state.UnitSystemName, TextDim, BodySize, x, y);
             y += LineHeight;
 
+            if (_settings.DrawDistance > 0.0)
+            {
+                Add("Draw distance: " + _settings.DrawDistance.ToString("0.#", CultureInfo.InvariantCulture) + " m",
+                    TextDim, BodySize, x, y);
+                y += LineHeight;
+            }
+
             if (walk && _state.ShowStats)
             {
                 Add(string.Format(CultureInfo.InvariantCulture, "Physics: {0:0.00} ms   Tris: {1}",
@@ -241,6 +253,13 @@ namespace Sanderling.Display
         /// </summary>
         private Rectangle MeasureItem(DisplayPipeline d, TextItem item)
         {
+            string key = item.Size.ToString(CultureInfo.InvariantCulture) + "|" + item.Text;
+            Rectangle cached;
+            if (_measureCache.TryGetValue(key, out cached))
+            {
+                return new Rectangle(item.Left + cached.X, item.Top + cached.Y, cached.Width, cached.Height);
+            }
+
             Rectangle r = Rectangle.Empty;
             try
             {
@@ -251,7 +270,14 @@ namespace Sanderling.Display
                 r = Rectangle.Empty;
             }
 
-            if (IsPlausible(r, item.Left, item.Top, item.Size)) return r;
+            if (IsPlausible(r, item.Left, item.Top, item.Size))
+            {
+                // Only cache once the anchor offset for this size is known; before that the position may still shift
+                if (!_textTopOffset.ContainsKey(item.Size)) return r;
+                if (_measureCache.Count >= MaxMeasureCache) _measureCache.Clear(); // changing values (FPS, speed) keep adding keys
+                _measureCache[key] = new Rectangle(r.Left - item.Left, r.Top - item.Top, r.Width, r.Height);
+                return r;
+            }
 
             // Fallback: Consolas advance width is about 0.55 em, line box about 1.2 em
             int width = (int)Math.Ceiling(item.Text.Length * item.Size * 0.55);
