@@ -6,5 +6,6 @@ obj/
 *.rhl
 *.3dmbak
 
-# Yak publish folders (one sanderling-<version> folder per release; Yak build packs everything in it)
-publish/
+# Yak packaging output (yak\build-yak.ps1)
+yak/dist/
+*.yak

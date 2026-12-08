@@ -24,6 +24,8 @@
     <Product>Sanderling</Product>
     <Company></Company>
     <Description>Sanderling - real-time game-like viewport navigation for Rhino.</Description>
+    <!-- Keep the assembly version equal to the Yak version (no "+commit" suffix, which Yak warns about) -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
