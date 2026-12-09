@@ -25,7 +25,7 @@ Rhino account that pushed it first, so always log in with the same account.
    ```
 
    Use `-SkipBuild` if you just built Release in Visual Studio.
-   The result is `yak\dist\sanderling-<version>-rh8_<n>-win.yak`.
+   The result is `yak\dist\Sanderling-<version>-rh8_<n>-win.yak`.
    `dist/` holds `manifest.yml`, `icon.png`, `net7.0\` and `net48\` (each with
    `Sanderling.rhp` and `Sanderling.rui`) and is rebuilt from scratch every time.
 3. Log in if needed (opens a browser):
@@ -37,20 +37,22 @@ Rhino account that pushed it first, so always log in with the same account.
 4. Push to the public server (use the file name the script printed):
 
    ```powershell
-   & "C:\Program Files\Rhino 8\System\Yak.exe" push yak\dist\sanderling-0.1.10-rh8_0-win.yak
+   & "C:\Program Files\Rhino 8\System\Yak.exe" push yak\dist\Sanderling-0.1.10-rh8_0-win.yak
    ```
 
 5. Hide older versions so only the latest is listed:
 
    ```powershell
-   & "C:\Program Files\Rhino 8\System\Yak.exe" yank sanderling <old version>
+   & "C:\Program Files\Rhino 8\System\Yak.exe" yank Sanderling <old version>
    ```
 
 ## Notes
 
-- Keep `name: sanderling` lowercase. Yak keeps the case of the first upload, and an
-  uppercase name makes the Installed page read a separately cached URL and show
-  stale data. Only McNeel can change how the name is displayed.
+- The package name is `Sanderling`. Yak keeps the case of the first upload (which was
+  lowercase), so McNeel changed the displayed name to `Sanderling` on the server in
+  December 2026; the manifest now matches it. Keep `name: Sanderling`.
+- After a release, the Package Manager can show stale data for up to 12 hours
+  because the Yak server's responses are cached.
 - A pushed version can't be overwritten or deleted, only yanked. Push a higher version instead.
 - The `rh8_<n>` part of the file name comes from the RhinoCommon version the project
   references: the oldest Rhino 8 service release that is offered the package.

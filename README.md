@@ -16,7 +16,7 @@ Sanderling lets you move through the Rhino viewport in real time with WASD + mou
 ## Installation
 
 1. In Rhino 8, run `PackageManager`.
-2. Search for `sanderling` and click **Install**, then restart Rhino.
+2. Search for `Sanderling` and click **Install**, then restart Rhino.
 3. Open a model, activate a perspective viewport and click a button on the **Sanderling** toolbar, or run `Sanderling`.
 
 Updates are installed the same way: `PackageManager` shows when a newer version is available.
